@@ -1,0 +1,373 @@
+/*
+  Hospital Management (Patient Records Only) - RAM-only
+  Compilable C (C11). No files used; all data in-memory (linked list).
+  Purpose: University project demonstration.
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+
+#define NAME_LEN 100
+#define CONTACT_LEN 20
+#define BLOOD_LEN 5
+#define DIAG_LEN 120
+#define DATE_LEN 16
+
+typedef struct Patient {
+    int id;
+    char name[NAME_LEN];
+    int age;
+    char gender; /* 'M','F','O' */
+    char contact[CONTACT_LEN];
+    char blood_group[BLOOD_LEN];
+    char diagnosis[DIAG_LEN];
+    char admission_date[DATE_LEN]; /* YYYY-MM-DD */
+    int admitted; /* 1 = admitted, 0 = discharged */
+} Patient;
+
+typedef struct Node {
+    Patient data;
+    struct Node *next;
+} Node;
+
+/* Utility: read line safely */
+void read_line(char *buffer, size_t size) {
+    if (!fgets(buffer, (int)size, stdin)) {
+        buffer[0] = '\0';
+        return;
+    }
+    size_t len = strlen(buffer);
+    if (len > 0 && buffer[len-1] == '\n') buffer[len-1] = '\0';
+}
+
+/* Read integer with validation */
+int read_int(const char *prompt) {
+    char buf[64];
+    long val;
+    while (1) {
+        printf("%s", prompt);
+        read_line(buf, sizeof(buf));
+        if (strlen(buf) == 0) continue;
+        char *endptr;
+        val = strtol(buf, &endptr, 10);
+        if (endptr == buf || *endptr != '\0') {
+            printf("Please enter a valid integer.\n");
+            continue;
+        }
+        return (int)val;
+    }
+}
+
+/* Read gender char */
+char read_gender(const char *prompt) {
+    char buf[8];
+    while (1) {
+        printf("%s", prompt);
+        read_line(buf, sizeof(buf));
+        if (strlen(buf) == 0) continue;
+        char c = toupper((unsigned char)buf[0]);
+        if (c == 'M' || c == 'F' || c == 'O') return c;
+        printf("Enter M (male), F (female), or O (other).\n");
+    }
+}
+
+/* Linked list helpers */
+Node* create_node(const Patient *p) {
+    Node *n = (Node*)malloc(sizeof(Node));
+    if (!n) {
+        fprintf(stderr, "Memory allocation failed.\n");
+        exit(EXIT_FAILURE);
+    }
+    n->data = *p;
+    n->next = NULL;
+    return n;
+}
+
+void append_node(Node **head_ref, Node *new_node) {
+    if (*head_ref == NULL) {
+        *head_ref = new_node;
+    } else {
+        Node *cur = *head_ref;
+        while (cur->next) cur = cur->next;
+        cur->next = new_node;
+    }
+}
+
+Node* find_by_id(Node *head, int id) {
+    Node *cur = head;
+    while (cur) {
+        if (cur->data.id == id) return cur;
+        cur = cur->next;
+    }
+    return NULL;
+}
+
+int id_exists(Node *head, int id) {
+    return find_by_id(head, id) != NULL;
+}
+
+int delete_by_id(Node **head_ref, int id) {
+    Node *cur = *head_ref;
+    Node *prev = NULL;
+    while (cur) {
+        if (cur->data.id == id) {
+            if (prev == NULL) *head_ref = cur->next;
+            else prev->next = cur->next;
+            free(cur);
+            return 1;
+        }
+        prev = cur;
+        cur = cur->next;
+    }
+    return 0;
+}
+
+void swap_patient_data(Patient *a, Patient *b) {
+    Patient tmp = *a;
+    *a = *b;
+    *b = tmp;
+}
+
+/* Core operations */
+void add_patient(Node **head_ref) {
+    Patient p;
+    char buf[256];
+    printf("\n--- Add New Patient ---\n");
+    while (1) {
+        p.id = read_int("Enter patient ID (integer): ");
+        if (p.id <= 0) {
+            printf("ID must be a positive integer.\n");
+            continue;
+        }
+        if (id_exists(*head_ref, p.id)) {
+            printf("ID already exists. Use a different ID.\n");
+            continue;
+        }
+        break;
+    }
+    printf("Enter full name: ");
+    read_line(p.name, NAME_LEN);
+    p.age = read_int("Enter age (years): ");
+    p.gender = read_gender("Enter gender (M/F/O): ");
+    printf("Enter contact number: ");
+    read_line(p.contact, CONTACT_LEN);
+    printf("Enter blood group (e.g., A+, O-): ");
+    read_line(p.blood_group, BLOOD_LEN);
+    printf("Enter diagnosis/ailment: ");
+    read_line(p.diagnosis, DIAG_LEN);
+    printf("Enter admission date (YYYY-MM-DD): ");
+    read_line(p.admission_date, DATE_LEN);
+    int admitted_choice = read_int("Is patient admitted now? (1 = Yes, 0 = No): ");
+    p.admitted = admitted_choice ? 1 : 0;
+
+    Node *node = create_node(&p);
+    append_node(head_ref, node);
+    printf("Patient with ID %d added successfully.\n", p.id);
+}
+
+void display_all(Node *head) {
+    if (!head) {
+        printf("\nNo patient records found.\n");
+        return;
+    }
+    printf("\n--- All Patient Records ---\n");
+    printf("%-6s %-20s %-4s %-6s %-12s %-8s %-15s %-12s %-8s\n",
+           "ID", "Name", "Age", "Gender", "Contact", "Blood", "Diagnosis", "AdmitDate", "Admitted");
+    printf("---------------------------------------------------------------------------------------------------------------\n");
+    Node *cur = head;
+    while (cur) {
+        Patient *p = &cur->data;
+        printf("%-6d %-20s %-4d %-6c %-12s %-8s %-15s %-12s %-8s\n",
+               p->id, p->name, p->age, p->gender, p->contact, p->blood_group,
+               p->diagnosis, p->admission_date, p->admitted ? "Yes" : "No");
+        cur = cur->next;
+    }
+}
+
+void search_patient(Node *head) {
+    int id = read_int("\nEnter patient ID to search: ");
+    Node *n = find_by_id(head, id);
+    if (!n) {
+        printf("Patient with ID %d not found.\n", id);
+        return;
+    }
+    Patient *p = &n->data;
+    printf("\n--- Patient Details (ID %d) ---\n", p->id);
+    printf("Name           : %s\n", p->name);
+    printf("Age            : %d\n", p->age);
+    printf("Gender         : %c\n", p->gender);
+    printf("Contact        : %s\n", p->contact);
+    printf("Blood Group    : %s\n", p->blood_group);
+    printf("Diagnosis      : %s\n", p->diagnosis);
+    printf("Admission Date : %s\n", p->admission_date);
+    printf("Admitted       : %s\n", p->admitted ? "Yes" : "No");
+    printf("\n");
+}
+
+void update_patient(Node *head) {
+    int id = read_int("\nEnter patient ID to update: ");
+    Node *n = find_by_id(head, id);
+    if (!n) {
+        printf("Patient with ID %d not found.\n", id);
+        return;
+    }
+    Patient *p = &n->data;
+    printf("\n--- Updating Patient ID %d ---\n", id);
+    printf("Leave input blank and press Enter to keep current value.\n");
+
+    char buf[256];
+    printf("Current name: %s\nNew name: ", p->name);
+    read_line(buf, sizeof(buf));
+    if (strlen(buf) > 0) strncpy(p->name, buf, NAME_LEN);
+
+    printf("Current age: %d\nNew age (blank to keep): ", p->age);
+    read_line(buf, sizeof(buf));
+    if (strlen(buf) > 0) p->age = atoi(buf);
+
+    printf("Current gender: %c\nNew gender (M/F/O): ", p->gender);
+    read_line(buf, sizeof(buf));
+    if (strlen(buf) > 0) {
+        char c = toupper((unsigned char)buf[0]);
+        if (c == 'M' || c == 'F' || c == 'O') p->gender = c;
+    }
+
+    printf("Current contact: %s\nNew contact: ", p->contact);
+    read_line(buf, sizeof(buf));
+    if (strlen(buf) > 0) strncpy(p->contact, buf, CONTACT_LEN);
+
+    printf("Current blood group: %s\nNew blood group: ", p->blood_group);
+    read_line(buf, sizeof(buf));
+    if (strlen(buf) > 0) strncpy(p->blood_group, buf, BLOOD_LEN);
+
+    printf("Current diagnosis: %s\nNew diagnosis: ", p->diagnosis);
+    read_line(buf, sizeof(buf));
+    if (strlen(buf) > 0) strncpy(p->diagnosis, buf, DIAG_LEN);
+
+    printf("Current admission date: %s\nNew date (YYYY-MM-DD): ", p->admission_date);
+    read_line(buf, sizeof(buf));
+    if (strlen(buf) > 0) strncpy(p->admission_date, buf, DATE_LEN);
+
+    printf("Currently admitted: %s\nChange admitted? (1 = Yes, 0 = No, blank to keep): ",
+           p->admitted ? "Yes" : "No");
+    read_line(buf, sizeof(buf));
+    if (strlen(buf) > 0) p->admitted = atoi(buf) ? 1 : 0;
+
+    printf("Patient record updated.\n");
+}
+
+void sort_by_id(Node *head) {
+    if (!head || !head->next) return;
+    int swapped;
+    Node *ptr;
+    do {
+        swapped = 0;
+        ptr = head;
+        while (ptr->next) {
+            if (ptr->data.id > ptr->next->data.id) {
+                swap_patient_data(&ptr->data, &ptr->next->data);
+                swapped = 1;
+            }
+            ptr = ptr->next;
+        }
+    } while (swapped);
+    printf("Records sorted by ID (ascending).\n");
+}
+
+void sort_by_name(Node *head) {
+    if (!head || !head->next) return;
+    int swapped;
+    Node *ptr;
+    do {
+        swapped = 0;
+        ptr = head;
+        while (ptr->next) {
+            if (strcasecmp(ptr->data.name, ptr->next->data.name) > 0) {
+                swap_patient_data(&ptr->data, &ptr->next->data);
+                swapped = 1;
+            }
+            ptr = ptr->next;
+        }
+    } while (swapped);
+    printf("Records sorted by name (A-Z).\n");
+}
+
+void show_statistics(Node *head) {
+    if (!head) {
+        printf("\nNo records to compute statistics.\n");
+        return;
+    }
+    int count = 0, admitted_count = 0;
+    int male = 0, female = 0, other = 0;
+    long age_sum = 0;
+    Node *cur = head;
+    while (cur) {
+        count++;
+        age_sum += cur->data.age;
+        if (cur->data.admitted) admitted_count++;
+        if (cur->data.gender == 'M') male++;
+        else if (cur->data.gender == 'F') female++;
+        else other++;
+        cur = cur->next;
+    }
+    double avg_age = (count > 0) ? ((double)age_sum / count) : 0.0;
+    printf("\n--- Statistics ---\n");
+    printf("Total patients    : %d\n", count);
+    printf("Currently admitted: %d\n", admitted_count);
+    printf("Average age       : %.2f\n", avg_age);
+    printf("Gender breakdown  : M=%d, F=%d, O=%d\n", male, female, other);
+}
+
+void free_all(Node *head) {
+    Node *cur = head;
+    while (cur) {
+        Node *tmp = cur;
+        cur = cur->next;
+        free(tmp);
+    }
+}
+
+void print_menu() {
+    printf("\n=== Hospital Management (Patient Records Only) ===\n");
+    printf("1. Add new patient\n");
+    printf("2. Display all patients\n");
+    printf("3. Search patient by ID\n");
+    printf("4. Update patient by ID\n");
+    printf("5. Delete patient by ID\n");
+    printf("6. Sort records by ID\n");
+    printf("7. Sort records by name\n");
+    printf("8. Show statistics\n");
+    printf("9. Exit\n");
+}
+
+int main(void) {
+    Node *head = NULL;
+    int choice;
+    while (1) {
+        print_menu();
+        choice = read_int("Enter option (1-9): ");
+        switch (choice) {
+            case 1: add_patient(&head); break;
+            case 2: display_all(head); break;
+            case 3: search_patient(head); break;
+            case 4: update_patient(head); break;
+            case 5: {
+                int id = read_int("Enter patient ID to delete: ");
+                if (delete_by_id(&head, id)) printf("Deleted patient ID %d.\n", id);
+                else printf("Patient ID %d not found.\n", id);
+                break;
+            }
+            case 6: sort_by_id(head); break;
+            case 7: sort_by_name(head); break;
+            case 8: show_statistics(head); break;
+            case 9:
+                free_all(head);
+                printf("Exiting program. Memory freed. Goodbye.\n");
+                return 0;
+            default:
+                printf("Invalid option. Enter 1-9.\n");
+        }
+    }
+    return 0;
+}
